@@ -24,8 +24,18 @@ object ProfileService {
         }
 
         return try {
+            val accountObjectId = ObjectId(accountId)
+
+            if (ProfileRepository.countProfilesByAccountId(accountObjectId) >= 5) {
+                return ProfileResponse(false, "You can create a maximum of 5 profiles")
+            }
+
+            if (ProfileRepository.profileNameExists(accountObjectId, profileName)) {
+                return ProfileResponse(false, "A profile with this name already exists")
+            }
+
             val profile = Profile(
-                accountId = ObjectId(accountId),
+                accountId = accountObjectId,
                 profileName = profileName,
                 avatar = request.avatar,
                 isKidsProfile = request.isKidsProfile
@@ -80,11 +90,7 @@ object ProfileService {
             )
         } catch (e: Exception) {
             e.printStackTrace()
-
-            ProfileSelectionResponse(
-                success = false,
-                message = "Unable to select profile"
-            )
+            ProfileSelectionResponse(false, "Unable to select profile")
         }
     }
 }

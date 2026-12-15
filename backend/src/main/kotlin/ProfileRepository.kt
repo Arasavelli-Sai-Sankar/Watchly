@@ -7,13 +7,20 @@ import org.bson.types.ObjectId
 
 object ProfileRepository {
 
-    private val collection =
-        MongoDB.database.getCollection("profiles")
+    private val collection = MongoDB.database.getCollection("profiles")
 
     fun createAccountIndex() {
-        collection.createIndex(
-            Indexes.ascending("accountId")
-        )
+        collection.createIndex(Indexes.ascending("accountId"))
+    }
+
+    fun countProfilesByAccountId(accountId: ObjectId): Long {
+        return collection.countDocuments(Filters.eq("accountId", accountId))
+    }
+
+    fun profileNameExists(accountId: ObjectId, profileName: String): Boolean {
+        return getProfilesByAccountId(accountId).any {
+            it.profileName.equals(profileName, ignoreCase = true)
+        }
     }
 
     fun createProfile(profile: Profile): Profile {
@@ -26,14 +33,11 @@ object ProfileRepository {
             .append("createdAt", profile.createdAt)
 
         collection.insertOne(document)
-
         return profile
     }
 
     fun getProfilesByAccountId(accountId: ObjectId): List<Profile> {
-        return collection.find(
-            Filters.eq("accountId", accountId)
-        ).map { document ->
+        return collection.find(Filters.eq("accountId", accountId)).map { document ->
             Profile(
                 id = document.getObjectId("_id"),
                 accountId = document.getObjectId("accountId"),
