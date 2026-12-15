@@ -1,3 +1,4 @@
+
 package com.watchly.tv.presentation.navigation
 
 import androidx.lifecycle.ViewModel
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.update
 
 sealed interface Screen {
     data object Splash : Screen
+    data object Auth : Screen
     data object Profiles : Screen
     data class EditProfile(val id: Int?) : Screen
     data object Home : Screen
@@ -32,33 +34,76 @@ data class AppState(
         101 to Progress(0.65f, "S1 E2 · Episode 2"),
         3 to Progress(0.18f)
     ),
+    val accountToken: String? = null,
+    val userName: String? = null,
+    val authError: String? = null,
     /** Keys are "showId:episode label". */
     val watched: Set<String> = setOf("101:S1 E1 · Episode 1")
 )
 
 class AppViewModel : ViewModel() {
+
     private val _state = MutableStateFlow(AppState())
     val state = _state.asStateFlow()
 
-    /** Applies progress and profiles saved on the device. */
-    fun restore(saved: Map<Int, Progress>) = _state.update { it.copy(progress = it.progress + saved) }
+    fun restore(saved: Map<Int, Progress>) =
+        _state.update { it.copy(progress = it.progress + saved) }
 
     fun restoreProfiles(saved: List<Profile>) {
-        if (saved.isNotEmpty()) _state.update { it.copy(profiles = saved) }
+        if (saved.isNotEmpty()) {
+            _state.update { it.copy(profiles = saved) }
+        }
     }
 
-    fun finishSplash() = _state.update { it.copy(backStack = listOf(Screen.Profiles)) }
-    fun open(screen: Screen) = _state.update { it.copy(backStack = it.backStack + screen) }
+    fun showAuth() = _state.update {
+        it.copy(backStack = listOf(Screen.Auth), authError = null)
+    }
+
+    fun authenticationSucceeded(token: String, name: String?) {
+        _state.update {
+            it.copy(
+                accountToken = token,
+                userName = name,
+                authError = null,
+                backStack = listOf(Screen.Profiles)
+            )
+        }
+    }
+
+    fun setAuthError(message: String?) = _state.update {
+        it.copy(authError = message)
+    }
+
+    fun logout() = _state.update {
+        it.copy(
+            accountToken = null,
+            userName = null,
+            selected = null,
+            authError = null,
+            backStack = listOf(Screen.Auth)
+        )
+    }
+
+    fun finishSplash() = _state.update {
+        it.copy(backStack = listOf(Screen.Auth))
+    }
+
+    fun open(screen: Screen) =
+        _state.update { it.copy(backStack = it.backStack + screen) }
 
     fun openTab(screen: Screen) = _state.update {
         val root = listOf(Screen.Profiles, Screen.Home)
         it.copy(backStack = if (screen == Screen.Home) root else root + screen)
     }
 
-    fun switchProfile() = _state.update { it.copy(backStack = listOf(Screen.Profiles)) }
+    fun switchProfile() = _state.update {
+        it.copy(backStack = listOf(Screen.Profiles))
+    }
 
     fun back() = _state.update {
-        if (it.backStack.size > 1) it.copy(backStack = it.backStack.dropLast(1)) else it
+        if (it.backStack.size > 1) {
+            it.copy(backStack = it.backStack.dropLast(1))
+        } else it
     }
 
     fun select(profile: Profile) {
@@ -70,24 +115,29 @@ class AppViewModel : ViewModel() {
         it.copy(myList = if (id in it.myList) it.myList - id else it.myList + id)
     }
 
-    fun saveProgress(id: Int, episode: String, fraction: Float) = _state.update {
-        val done = fraction >= 0.9f
-        it.copy(
-            progress = when {
-                done -> it.progress - id
-                fraction > 0f -> it.progress + (id to Progress(fraction, episode))
-                else -> it.progress
-            },
-            watched = if (done && episode.isNotEmpty()) it.watched + "$id:$episode" else it.watched
-        )
-    }
+    fun saveProgress(id: Int, episode: String, fraction: Float) =
+        _state.update {
+            val done = fraction >= 0.9f
+            it.copy(
+                progress = when {
+                    done -> it.progress - id
+                    fraction > 0f -> it.progress + (id to Progress(fraction, episode))
+                    else -> it.progress
+                },
+                watched = if (done && episode.isNotEmpty()) {
+                    it.watched + "$id:$episode"
+                } else it.watched
+            )
+        }
 
-    /** Returns false when the name is empty/duplicate or the five-profile limit is reached. */
     fun save(id: Int?, name: String, color: Long): Boolean {
         val current = _state.value
         val cleanName = name.trim()
+
         if (cleanName.isBlank()) return false
-        if (current.profiles.any { it.id != id && it.name.equals(cleanName, ignoreCase = true) }) return false
+        if (current.profiles.any {
+                it.id != id && it.name.equals(cleanName, ignoreCase = true)
+            }) return false
         if (id == null && current.profiles.size >= 5) return false
         if (id != null && current.profiles.none { it.id == id }) return false
 
@@ -95,8 +145,11 @@ class AppViewModel : ViewModel() {
             val newId = (current.profiles.maxOfOrNull { it.id } ?: 0) + 1
             current.profiles + Profile(newId, cleanName, color)
         } else {
-            current.profiles.map { if (it.id == id) Profile(id, cleanName, color) else it }
+            current.profiles.map {
+                if (it.id == id) Profile(id, cleanName, color) else it
+            }
         }
+
         _state.update { it.copy(profiles = updated) }
         back()
         return true
@@ -104,7 +157,8 @@ class AppViewModel : ViewModel() {
 
     fun delete(id: Int) {
         _state.update { s ->
-            if (s.profiles.size <= 1) s else s.copy(profiles = s.profiles.filterNot { it.id == id })
+            if (s.profiles.size <= 1) s
+            else s.copy(profiles = s.profiles.filterNot { it.id == id })
         }
         back()
     }
