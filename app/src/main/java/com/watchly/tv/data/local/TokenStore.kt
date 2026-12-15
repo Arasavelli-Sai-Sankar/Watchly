@@ -1,5 +1,4 @@
-
-package com.watchly.tv.data.local
+﻿package com.watchly.tv.data.local
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -44,25 +43,24 @@ class TokenStore(context: Context) {
         return keyGenerator.generateKey()
     }
 
-    fun saveToken(token: String) {
+    private fun saveEncrypted(key: String, token: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getSecretKey())
 
         val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
 
-        val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
-        val data = Base64.encodeToString(encrypted, Base64.NO_WRAP)
-
         preferences.edit()
-            .putString("token_iv", iv)
-            .putString("token_data", data)
+            .putString("${key}_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString("${key}_data", Base64.encodeToString(encrypted, Base64.NO_WRAP))
             .apply()
     }
 
-    fun getToken(): String? {
+    private fun getEncrypted(key: String): String? {
         return try {
-            val ivString = preferences.getString("token_iv", null) ?: return null
-            val dataString = preferences.getString("token_data", null) ?: return null
+            val ivString = preferences.getString("${key}_iv", null)
+                ?: return null
+            val dataString = preferences.getString("${key}_data", null)
+                ?: return null
 
             val iv = Base64.decode(ivString, Base64.NO_WRAP)
             val encrypted = Base64.decode(dataString, Base64.NO_WRAP)
@@ -76,15 +74,34 @@ class TokenStore(context: Context) {
 
             String(cipher.doFinal(encrypted), Charsets.UTF_8)
         } catch (e: Exception) {
-            clearToken()
+            clearEncrypted(key)
             null
         }
     }
 
-    fun clearToken() {
+    private fun clearEncrypted(key: String) {
         preferences.edit()
-            .remove("token_iv")
-            .remove("token_data")
+            .remove("${key}_iv")
+            .remove("${key}_data")
             .apply()
+    }
+
+    // Account JWT
+    fun saveToken(token: String) = saveEncrypted("account_token", token)
+
+    fun getToken(): String? = getEncrypted("account_token")
+
+    fun clearToken() = clearEncrypted("account_token")
+
+    // Selected profile JWT
+    fun saveProfileToken(token: String) = saveEncrypted("profile_token", token)
+
+    fun getProfileToken(): String? = getEncrypted("profile_token")
+
+    fun clearProfileToken() = clearEncrypted("profile_token")
+
+    fun clearAllTokens() {
+        clearToken()
+        clearProfileToken()
     }
 }

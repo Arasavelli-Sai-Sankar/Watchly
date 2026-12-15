@@ -1,5 +1,4 @@
-
-package com.watchly.tv.presentation.navigation
+﻿package com.watchly.tv.presentation.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
@@ -43,12 +42,10 @@ fun WatchlyApp(vm: AppViewModel) {
         mutableStateOf(false)
     }
 
-    // Check for a saved login session when the app starts.
     LaunchedEffect(Unit) {
         authVm.checkSession(tokenStore.getToken())
     }
 
-    // Save the token and navigate after successful login or registration.
     LaunchedEffect(authState.authResponse) {
         val response = authState.authResponse
         val token = response?.token
@@ -58,16 +55,11 @@ fun WatchlyApp(vm: AppViewModel) {
 
             if (!navigationCompleted) {
                 navigationCompleted = true
-
-                vm.authenticationSucceeded(
-                    token = token,
-                    name = response.name
-                )
+                vm.authenticationSucceeded(token, response.name)
             }
         }
     }
 
-    // Wait for both the splash screen and session verification.
     LaunchedEffect(
         splashFinished,
         authState.sessionChecked,
@@ -83,24 +75,24 @@ fun WatchlyApp(vm: AppViewModel) {
 
             if (!token.isNullOrBlank()) {
                 navigationCompleted = true
-
-                vm.authenticationSucceeded(
-                    token = token,
-                    name = response.name
-                )
+                vm.authenticationSucceeded(token, response.name)
             } else if (authState.errorMessage == null) {
                 navigationCompleted = true
                 vm.showAuth()
             } else if (
                 authState.errorMessage?.contains("Session expired") == true
             ) {
-                tokenStore.clearToken()
+                tokenStore.clearAllTokens()
                 navigationCompleted = true
                 vm.showAuth()
             }
+        }
+    }
 
-            // A temporary connection failure should not erase
-            // the saved token or force the user to log in again.
+    // Fetch real profiles whenever the account session becomes available.
+    LaunchedEffect(state.accountToken) {
+        if (!state.accountToken.isNullOrBlank()) {
+            vm.loadProfiles(context)
         }
     }
 
@@ -136,9 +128,7 @@ fun WatchlyApp(vm: AppViewModel) {
                     when (screen) {
 
                         Screen.Splash -> SplashScreen(
-                            onFinished = {
-                                splashFinished = true
-                            }
+                            onFinished = { splashFinished = true }
                         )
 
                         Screen.Auth -> AuthScreen(
@@ -154,7 +144,9 @@ fun WatchlyApp(vm: AppViewModel) {
 
                         Screen.Profiles -> ProfileSelectionScreen(
                             profiles = state.profiles,
-                            onSelect = vm::select,
+                            onSelect = { profile ->
+                                vm.select(profile, context)
+                            },
                             onEdit = {
                                 vm.open(Screen.EditProfile(it))
                             }
@@ -166,7 +158,15 @@ fun WatchlyApp(vm: AppViewModel) {
                             },
                             canDelete = state.profiles.size > 1,
                             onSave = { name, color ->
-                                vm.save(screen.id, name, color)
+                                if (screen.id == null) {
+                                    vm.createBackendProfile(
+                                        context,
+                                        name
+                                    )
+                                    true
+                                } else {
+                                    vm.save(screen.id, name, color)
+                                }
                             },
                             onDelete = {
                                 screen.id?.let(vm::delete)
@@ -221,3 +221,4 @@ fun WatchlyApp(vm: AppViewModel) {
         }
     }
 }
+

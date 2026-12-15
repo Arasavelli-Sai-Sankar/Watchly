@@ -1,12 +1,17 @@
+﻿package com.watchly.tv.presentation.navigation
 
-package com.watchly.tv.presentation.navigation
-
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.watchly.tv.data.local.ProfileStore
+import com.watchly.tv.data.local.TokenStore
 import com.watchly.tv.data.model.*
+import com.watchly.tv.data.remote.ProfileRepository
 import com.watchly.tv.data.sample.SampleProfiles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 sealed interface Screen {
     data object Splash : Screen
@@ -35,9 +40,11 @@ data class AppState(
         3 to Progress(0.18f)
     ),
     val accountToken: String? = null,
+    val profileToken: String? = null,
     val userName: String? = null,
     val authError: String? = null,
-    /** Keys are "showId:episode label". */
+    val profileError: String? = null,
+    val isLoadingProfiles: Boolean = false,
     val watched: Set<String> = setOf("101:S1 E1 · Episode 1")
 )
 
@@ -45,6 +52,8 @@ class AppViewModel : ViewModel() {
 
     private val _state = MutableStateFlow(AppState())
     val state = _state.asStateFlow()
+
+    private val profileRepository = ProfileRepository()
 
     fun restore(saved: Map<Int, Progress>) =
         _state.update { it.copy(progress = it.progress + saved) }
@@ -65,8 +74,168 @@ class AppViewModel : ViewModel() {
                 accountToken = token,
                 userName = name,
                 authError = null,
+                profileError = null,
+                profileToken = null,
                 backStack = listOf(Screen.Profiles)
             )
+        }
+    }
+
+    fun loadProfiles(context: Context) {
+        val accountToken = _state.value.accountToken ?: return
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(isLoadingProfiles = true, profileError = null)
+            }
+
+            try {
+                val profiles = profileRepository.getProfiles(accountToken)
+
+                _state.update {
+                    it.copy(
+                        profiles = profiles,
+                        isLoadingProfiles = false,
+                        profileError = null
+                    )
+                }
+
+                ProfileStore(context).save(profiles)
+
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isLoadingProfiles = false,
+                        profileError = e.message
+                            ?: "Unable to load profiles."
+                    )
+                }
+            }
+        }
+    }
+
+    fun createBackendProfile(
+        context: Context,
+        name: String
+    ) {
+        val accountToken = _state.value.accountToken ?: return
+        val cleanName = name.trim()
+
+        if (cleanName.isBlank()) return
+
+        val current = _state.value
+
+        if (current.profiles.size >= 5) {
+            _state.update {
+                it.copy(profileError = "You can add up to 5 profiles.")
+            }
+            return
+        }
+
+        if (current.profiles.any {
+                it.name.equals(cleanName, ignoreCase = true)
+            }) {
+            _state.update {
+                it.copy(profileError = "A profile with this name already exists.")
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(isLoadingProfiles = true, profileError = null)
+            }
+
+            try {
+                val response = profileRepository.createProfile(
+                    accountToken = accountToken,
+                    name = cleanName
+                )
+
+                val backendId = response.profileId
+                    ?: throw IllegalStateException("Profile ID missing")
+
+                val color = current.profiles.size
+                    .let { SampleProfiles.avatarColors[it % SampleProfiles.avatarColors.size] }
+
+                val newProfile = Profile(
+                    id = ((_state.value.profiles.maxOfOrNull { it.id } ?: 0) + 1),
+                    name = response.profileName ?: cleanName,
+                    avatarColor = color,
+                    backendId = backendId
+                )
+
+                val updatedProfiles = _state.value.profiles + newProfile
+
+                ProfileStore(context).save(updatedProfiles)
+
+                _state.update {
+                    it.copy(
+                        profiles = updatedProfiles,
+                        isLoadingProfiles = false,
+                        profileError = null,
+                        backStack = it.backStack.dropLast(1)
+                    )
+                }
+
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isLoadingProfiles = false,
+                        profileError = e.message ?: "Unable to create profile."
+                    )
+                }
+            }
+        }
+    }
+    fun select(profile: Profile, context: Context) {
+        val accountToken = _state.value.accountToken ?: return
+        val backendId = profile.backendId
+
+        if (backendId.isNullOrBlank()) {
+            _state.update {
+                it.copy(
+                    profileError = "This profile is not linked to your account. Refresh profiles and try again."
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(isLoadingProfiles = true, profileError = null)
+            }
+
+            try {
+                val response = profileRepository.selectProfile(
+                    accountToken,
+                    backendId
+                )
+
+                val profileToken = response.token
+                    ?: throw IllegalStateException("Profile token missing")
+
+                TokenStore(context).saveProfileToken(profileToken)
+
+                _state.update {
+                    it.copy(
+                        selected = profile,
+                        profileToken = profileToken,
+                        isLoadingProfiles = false,
+                        profileError = null,
+                        backStack = listOf(Screen.Profiles, Screen.Home)
+                    )
+                }
+
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isLoadingProfiles = false,
+                        profileError = e.message
+                            ?: "Unable to select profile."
+                    )
+                }
+            }
         }
     }
 
@@ -77,9 +246,11 @@ class AppViewModel : ViewModel() {
     fun logout() = _state.update {
         it.copy(
             accountToken = null,
+            profileToken = null,
             userName = null,
             selected = null,
             authError = null,
+            profileError = null,
             backStack = listOf(Screen.Auth)
         )
     }
@@ -106,8 +277,10 @@ class AppViewModel : ViewModel() {
         } else it
     }
 
-    fun select(profile: Profile) {
-        _state.update { it.copy(selected = profile) }
+    fun selectLocal(profile: Profile) {
+        _state.update {
+            it.copy(selected = profile)
+        }
         open(Screen.Home)
     }
 
@@ -135,9 +308,11 @@ class AppViewModel : ViewModel() {
         val cleanName = name.trim()
 
         if (cleanName.isBlank()) return false
+
         if (current.profiles.any {
                 it.id != id && it.name.equals(cleanName, ignoreCase = true)
             }) return false
+
         if (id == null && current.profiles.size >= 5) return false
         if (id != null && current.profiles.none { it.id == id }) return false
 
@@ -146,7 +321,9 @@ class AppViewModel : ViewModel() {
             current.profiles + Profile(newId, cleanName, color)
         } else {
             current.profiles.map {
-                if (it.id == id) Profile(id, cleanName, color) else it
+                if (it.id == id) {
+                    it.copy(name = cleanName, avatarColor = color)
+                } else it
             }
         }
 
@@ -163,3 +340,5 @@ class AppViewModel : ViewModel() {
         back()
     }
 }
+
+
