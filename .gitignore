@@ -11,3 +11,11 @@ captures/
 .cxx/
 *.jks
 *.keystore
+
+# Watchly backend generated files
+backend/.gradle/
+backend/.kotlin/
+backend/build/
+backend/local.properties
+backend/.idea/
+backend/*.iml
