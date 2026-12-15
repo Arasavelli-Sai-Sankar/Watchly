@@ -27,3 +27,4 @@ class ProgressStore(context: Context) {
         id to Progress((position.toFloat() / duration).coerceIn(0f, 1f), parts[0])
     }.toMap()
 }
+
