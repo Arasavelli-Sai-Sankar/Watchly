@@ -1,0 +1,23 @@
+WATCHLY UPDATE NOTES
+
+1. ADD A USER / PROFILE
+   - Open Watchly and go to the profile selection screen.
+   - Choose Manage Profiles.
+   - Select Add User.
+   - Enter a unique profile name, choose an avatar color, and select Save.
+   - Up to 5 profiles are supported. Added profiles are saved on this device and remain after restarting the app.
+   - To edit or delete a profile, open Manage Profiles and select its card.
+
+2. DOWNLOAD THE NEW MOVIE POSTERS
+   - Extract this ZIP completely.
+   - Open the Watchly-complete folder.
+   - Double-click download-images.bat.
+   - Paste your own TMDB v3 API key or v4 Read Access Token when prompted.
+   - Wait for the script to finish, then open the project in Android Studio and rebuild/run it.
+   - The script saves poster_<movie ID>.jpg and backdrop_<movie ID>.jpg into app/src/main/res/drawable-nodpi.
+   - Do not share your TMDB credential or commit it to GitHub.
+
+3. PRESERVATION
+   - The original movie and TV-show entries and their existing artwork are retained.
+   - Indian movie entries are appended to the catalogue.
+   - D-pad navigation, player screens, and PlaybackRepository were not changed for this profile update.

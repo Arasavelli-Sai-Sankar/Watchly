@@ -1,0 +1,62 @@
+package com.watchly.tv.presentation.navigation
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.watchly.tv.data.local.ProfileStore
+import com.watchly.tv.presentation.components.LocalFocusMemory
+import com.watchly.tv.presentation.details.DetailsScreen
+import com.watchly.tv.presentation.home.BrowseScreen
+import com.watchly.tv.presentation.library.*
+import com.watchly.tv.presentation.player.PlayerScreen
+import com.watchly.tv.presentation.profile.ProfileEditScreen
+import com.watchly.tv.presentation.profile.ProfileSelectionScreen
+import com.watchly.tv.presentation.splash.SplashScreen
+
+@Composable
+fun WatchlyApp(vm: AppViewModel) {
+    val state by vm.state.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(state.profiles) { ProfileStore(context).save(state.profiles) }
+    val holder = rememberSaveableStateHolder()
+    BackHandler(enabled = state.backStack.size > 1) { vm.back() }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Crossfade(targetState = state.backStack.last(), label = "screen") { screen ->
+            holder.SaveableStateProvider(screen.toString()) {
+                val memory = rememberSaveable { mutableStateOf<String?>(null) }
+                CompositionLocalProvider(LocalFocusMemory provides memory) {
+                    when (screen) {
+                        Screen.Splash -> SplashScreen(vm::finishSplash)
+                        Screen.Profiles -> ProfileSelectionScreen(
+                            profiles = state.profiles,
+                            onSelect = vm::select,
+                            onEdit = { vm.open(Screen.EditProfile(it)) }
+                        )
+                        is Screen.EditProfile -> ProfileEditScreen(
+                            profile = state.profiles.find { it.id == screen.id },
+                            canDelete = state.profiles.size > 1,
+                            onSave = { name, color -> vm.save(screen.id, name, color) },
+                            onDelete = { screen.id?.let(vm::delete) },
+                            onCancel = vm::back
+                        )
+                        Screen.Home, Screen.Movies, Screen.Shows -> BrowseScreen(screen, state, vm)
+                        is Screen.Search -> SearchScreen(screen.query, state, vm)
+                        Screen.MyList -> MyListScreen(state, vm)
+                        Screen.Continue -> ContinueScreen(state, vm)
+                        Screen.Settings -> SettingsScreen(state, vm)
+                        is Screen.Details -> DetailsScreen(screen.id, state, vm)
+                        is Screen.Player -> PlayerScreen(screen.id, screen.episode, state, vm)
+                    }
+                }
+            }
+        }
+    }
+}
