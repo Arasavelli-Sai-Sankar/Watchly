@@ -3,7 +3,8 @@
 import com.mongodb.client.model.Filters
 import com.mongodb.client.model.IndexOptions
 import com.mongodb.client.model.Indexes
-import com.mongodb.client.model.ReplaceOptions
+import com.mongodb.client.model.UpdateOptions
+import com.mongodb.client.model.Updates
 import org.bson.Document
 import org.bson.types.ObjectId
 
@@ -24,25 +25,28 @@ object ContinueWatchingRepository {
     }
 
     fun saveProgress(item: ContinueWatchingItem) {
-        val document = Document()
-            .append("_id", item.id)
-            .append("profileId", item.profileId)
-            .append("tmdbId", item.tmdbId)
-            .append("mediaType", item.mediaType)
-            .append("title", item.title)
-            .append("posterPath", item.posterPath)
-            .append("positionSeconds", item.positionSeconds)
-            .append("durationSeconds", item.durationSeconds)
-            .append("updatedAt", item.updatedAt)
+        val filter = Filters.and(
+            Filters.eq("profileId", item.profileId),
+            Filters.eq("tmdbId", item.tmdbId),
+            Filters.eq("mediaType", item.mediaType)
+        )
 
-        collection.replaceOne(
-            Filters.and(
-                Filters.eq("profileId", item.profileId),
-                Filters.eq("tmdbId", item.tmdbId),
-                Filters.eq("mediaType", item.mediaType)
-            ),
-            document,
-            ReplaceOptions().upsert(true)
+        val update = Updates.combine(
+            Updates.setOnInsert("_id", item.id),
+            Updates.set("profileId", item.profileId),
+            Updates.set("tmdbId", item.tmdbId),
+            Updates.set("mediaType", item.mediaType),
+            Updates.set("title", item.title),
+            Updates.set("posterPath", item.posterPath),
+            Updates.set("positionSeconds", item.positionSeconds),
+            Updates.set("durationSeconds", item.durationSeconds),
+            Updates.set("updatedAt", item.updatedAt)
+        )
+
+        collection.updateOne(
+            filter,
+            update,
+            UpdateOptions().upsert(true)
         )
     }
 
