@@ -4,7 +4,9 @@ WORKDIR /app
 
 COPY . .
 
-RUN gradle clean installDist --no-daemon
+RUN sed -i 's/\r$//' gradlew && chmod +x gradlew
+
+RUN ./gradlew clean installDist --no-daemon
 
 FROM eclipse-temurin:21-jre
 
